@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="SatoshiMatch – Dating für Bitcoin-Only Maximalisten" />
+  <title>SatoshiMatch – Bitcoin Dating App</title>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    #root { width: 100%; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="module">
+    const { useState, useEffect, useRef, useCallback } = React;
+    const { 
+      Bitcoin, Zap, X, MessageCircle, BarChart3, User, Send,
+      ChevronLeft, Check, Flame, Radio, Blocks
+    } = lucide;
+
+    // ─────────────────────────────────────────────
+    //  SATOSHI MATCH — Dating für Bitcoin-Only Plebs
+    //  Persistenz via window.storage (claude.ai Artifact Storage)
+    // ─────────────────────────────────────────────
+
+    const ORANGE = "#F7931A";
+    const BG = "#09090B";
+    const CARD = "#141417";
+    const CARD2 = "#1C1C20";
+    const BORDER = "#26262B";
+    const TEXT = "#ECEAE6";
+    const MUTED = "#8A8A92";
+
+    const STORAGE_KEY = "satoshi_match_v1";
+
+    const ALL_TAGS = [
+      "Stacking Sats", "Running a Node", "Austrian Economics",
+      "Lightning Network", "Proof of Work", "Self-Custody",
+      "Low Time Preference", "Orange Pill Dealer"
+    ];
+
+    const SEED_PROFILES = [
+      {
+        id: "p1", name: "SatoshiSarah", age: 27, gender: "w",
+        img: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=700&q=80&auto=format&fit=crop",
+        bio: "Suche jemanden für ein Leben auf dem Bitcoin Standard. Verfechterin von Self-Custody. Keine Shitcoiner plz.",
+        tags: ["Self-Custody", "Stacking Sats", "Low Time Preference"]
+      },
+      {
+        id: "p2", name: "NodeRunnerNina", age: 24, gender: "w",
+        img: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=700&q=80&auto=format&fit=crop",
+        bio: "Meine Node läuft seit Block 700.000 ohne Downtime. Du solltest mindestens genauso zuverlässig sein. ⚡",
+        tags: ["Running a Node", "Lightning Network", "Proof of Work"]
+      },
+      {
+        id: "p3", name: "LightningLena", age: 31, gender: "w",
+        img: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=700&q=80&auto=format&fit=crop",
+        bio: "Zahle meinen Kaffee in Sats. Erste Dates gerne beim Wandern — Proof of Work auch in den Beinen.",
+        tags: ["Lightning Network", "Stacking Sats", "Orange Pill Dealer"]
+      },
+      {
+        id: "p4", name: "HodlHannes", age: 29, gender: "m",
+        img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=700&q=80&auto=format&fit=crop",
+        bio: "Habe 2017 bei 20k gekauft und nie verkauft. Diamond Hands, weiches Herz. Mises & Hayek im Bücherregal.",
+        tags: ["Austrian Economics", "Low Time Preference", "Self-Custody"]
+      },
+      {
+        id: "p5", name: "PlebPaul", age: 33, gender: "m",
+        img: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=700&q=80&auto=format&fit=crop",
+        bio: "DCA jeden Freitag, Node im Keller, Steak auf dem Grill. Suche meine Co-Signerin für die 2-of-3 Multisig des Lebens.",
+        tags: ["Running a Node", "Proof of Work", "Stacking Sats"]
+      }
+    ];
+
+    const AUTO_REPLIES = [
+      "Hey! Coole Node, die du da betreibst. Wann gehen wir ein Bier in Sats trinken? ⚡",
+      "Endlich jemand mit Low Time Preference. Die meisten hier wollen sofort moonen. 🚀",
+      "Dein Profil hat meinen Mempool sofort geräumt. Priority-Transaktion! 🧡",
+      "21 Millionen Coins, aber nur ein Match wie dich. Wie sieht dein DCA-Plan fürs Wochenende aus?",
+      "Verifiziert via Lightning? Respekt. Fake-Plebs zahlen die 21 Sats nie. 😄",
+      "Sag mir deine Meinung zu Hardware-Wallets und ich sage dir, ob wir kompatibel sind. 🔐"
+    ];
+
+    const fmt = (n) => n.toLocaleString("de-DE", { maximumFractionDigits: 0 });
+
+    // Deterministischer Fake-QR (Lightning-Optik)
+    function FakeQR() {
+      const cells = [];
+      let seed = 21;
+      const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+      for (let i = 0; i < 441; i++) cells.push(rnd() > 0.52);
+      return React.createElement('div', { className: 'p-3 rounded-xl bg-white inline-block' },
+        React.createElement('div', { className: 'grid', style: { gridTemplateColumns: 'repeat(21, 7px)' } },
+          cells.map((on, i) =>
+            React.createElement('div', {
+              key: i,
+              style: { width: 7, height: 7, background: on ? '#0a0a0a' : '#fff' }
+            })
+          )
+        ),
+        React.createElement('div', { className: 'flex justify-center mt-2' },
+          React.createElement(Zap, { size: 16, style: { color: ORANGE }, fill: ORANGE })
+        )
+      );
+    }
+
+    function SatoshiMatch() {
+      const [loaded, setLoaded] = useState(false);
+      const [state, setState] = useState({
+        user: null,
+        verified: false,
+        swiped: {},
+        matches: [],
+      });
+      const [screen, setScreen] = useState("feed");
+      const [activeChat, setActiveChat] = useState(null);
+      const [matchOverlay, setMatchOverlay] = useState(null);
+      const saveTimer = useRef(null);
+
+      // ── Laden aus persistentem Storage ──
+      useEffect(() => {
+        (async () => {
+          try {
+            const res = await window.storage?.get(STORAGE_KEY);
+            if (res && res.value) setState(JSON.parse(res.value));
+          } catch (e) {
+            console.log("Storage nicht verfügbar, verwende localStorage");
+            try {
+              const saved = localStorage.getItem(STORAGE_KEY);
+              if (saved) setState(JSON.parse(saved));
+            } catch (e2) {}
+          }
+          setTimeout(() => setLoaded(true), 600);
+        })();
+      }, []);
+
+      // ── Speichern (debounced) ──
+      useEffect(() => {
+        if (!loaded) return;
+        clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(async () => {
+          try {
+            if (window.storage?.set) {
+              await window.storage.set(STORAGE_KEY, JSON.stringify(state));
+            } else {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            }
+          } catch (e) { console.error("Storage-Fehler:", e); }
+        }, 500);
+        return () => clearTimeout(saveTimer.current);
+      }, [state, loaded]);
+
+      const update = useCallback((patch) => setState((s) => ({ ...s, ...patch })), []);
+
+      // ── Swipe-Logik ──
+      const queue = SEED_PROFILES.filter((p) => !state.swiped[p.id]);
+
+      const handleSwipe = (profile, dir) => {
+        setState((s) => {
+          const swiped = { ...s.swiped, [profile.id]: dir };
+          let matches = s.matches;
+          if (dir === "like" && Math.random() < 0.5) {
+            matches = [...s.matches, { profileId: profile.id, messages: [] }];
+            setTimeout(() => setMatchOverlay(profile), 350);
+          }
+          return { ...s, swiped, matches };
+        });
+      };
+
+      const sendMessage = (profileId, text) => {
+        if (!text.trim()) return;
+        setState((s) => ({
+          ...s,
+          matches: s.matches.map((m) =>
+            m.profileId === profileId
+              ? { ...m, messages: [...m.messages, { from: "me", text: text.trim(), ts: Date.now() }] }
+              : m
+          ),
+        }));
+        setTimeout(() => {
+          const reply = AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)];
+          setState((s) => ({
+            ...s,
+            matches: s.matches.map((m) =>
+              m.profileId === profileId
+                ? { ...m, messages: [...m.messages, { from: "them", text: reply, ts: Date.now() }] }
+                : m
+            ),
+          }));
+        }, 3000);
+      };
+
+      const resetAll = async () => {
+        try {
+          if (window.storage?.delete) {
+            await window.storage.delete(STORAGE_KEY);
+          } else {
+            localStorage.removeItem(STORAGE_KEY);
+          }
+        } catch (e) {}
+        setState({ user: null, verified: false, swiped: {}, matches: [] });
+        setScreen("feed");
+        setActiveChat(null);
+      };
+
+      // ── Render ──
+      if (!loaded) return React.createElement(LoadingScreen);
+
+      return React.createElement('div', { className: 'min-h-screen w-full flex justify-center font-sans', style: { background: '#000' } },
+        React.createElement('div', {
+          className: 'w-full max-w-md min-h-screen flex flex-col relative overflow-hidden',
+          style: { background: BG, color: TEXT }
+        },
+          !state.user || !state.verified
+            ? React.createElement(Onboarding, { state, update })
+            : React.createElement(React.Fragment, null,
+              React.createElement(Header),
+              React.createElement('main', { className: 'flex-1 overflow-y-auto pb-20' },
+                screen === "feed" && React.createElement(Feed, { queue, onSwipe: handleSwipe }),
+                screen === "chats" && !activeChat && React.createElement(ChatList, {
+                  matches: state.matches,
+                  openChat: setActiveChat
+                }),
+                screen === "chats" && activeChat && React.createElement(ChatWindow, {
+                  profile: SEED_PROFILES.find((p) => p.id === activeChat),
+                  match: state.matches.find((m) => m.profileId === activeChat),
+                  onSend: (t) => sendMessage(activeChat, t),
+                  onBack: () => setActiveChat(null)
+                }),
+                screen === "stats" && React.createElement(Stats, {
+                  matchCount: state.matches.length,
+                  swipeCount: Object.keys(state.swiped).length
+                }),
+                screen === "profile" && React.createElement(MyProfile, {
+                  user: state.user,
+                  onReset: resetAll
+                })
+              ),
+              React.createElement(BottomNav, {
+                screen,
+                setScreen: (s) => { setScreen(s); setActiveChat(null); },
+                matchCount: state.matches.length
+              })
+            ),
+          matchOverlay && React.createElement(MatchOverlay, {
+            profile: matchOverlay,
+            onChat: () => { setMatchOverlay(null); setScreen("chats"); setActiveChat(matchOverlay.id); },
+            onClose: () => setMatchOverlay(null)
+          })
+        )
+      );
+    }
+
+    // ───────────────────────── Loading ─────────────────────────
+    function LoadingScreen() {
+      return React.createElement('div', {
+        className: 'min-h-screen w-full flex flex-col items-center justify-center gap-4',
+        style: { background: BG }
+      },
+        React.createElement('div', {
+          className: 'animate-spin rounded-full h-16 w-16 border-2 flex items-center justify-center',
+          style: { borderColor: BORDER, borderTopColor: ORANGE }
+        }),
+        React.createElement(Bitcoin, { size: 32, style: { color: ORANGE, marginTop: -56 } }),
+        React.createElement('p', { className: 'font-mono text-xs mt-10', style: { color: MUTED } }, 'Syncing Block 21 …')
+      );
+    }
+
+    // ───────────────────────── Header ─────────────────────────
+    function Header() {
+      return React.createElement('header', {
+        className: 'flex items-center justify-between px-5 py-4 border-b',
+        style: { borderColor: BORDER }
+      },
+        React.createElement('div', { className: 'flex items-center gap-2' },
+          React.createElement('div', {
+            className: 'w-8 h-8 rounded-lg flex items-center justify-center',
+            style: { background: ORANGE }
+          },
+            React.createElement(Bitcoin, { size: 20, color: '#0a0a0a', strokeWidth: 2.5 })
+          ),
+          React.createElement('span', { className: 'font-bold tracking-tight text-lg' },
+            'Satoshi',
+            React.createElement('span', { style: { color: ORANGE } }, 'Match')
+          )
+        ),
+        React.createElement('span', {
+          className: 'font-mono text-xs px-2 py-1 rounded',
+          style: { background: CARD2, color: MUTED }
+        }, 'Block 840000')
+      );
+    }
+
+    // ───────────────────────── Onboarding ─────────────────────────
+    function Onboarding({ state, update }) {
+      const [step, setStep] = useState(state.user ? 2 : 1);
+      const [name, setName] = useState("");
+      const [age, setAge] = useState("");
+      const [bio, setBio] = useState("");
+      const [tags, setTags] = useState([]);
+      const [paying, setPaying] = useState(false);
+
+      const toggleTag = (t) =>
+        setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
+
+      const canContinue = name.trim() && Number(age) >= 18 && bio.trim() && tags.length > 0;
+
+      const submitProfile = () => {
+        update({ user: { name: name.trim(), age: Number(age), bio: bio.trim(), tags } });
+        setStep(2);
+      };
+
+      const simulatePayment = () => {
+        setPaying(true);
+        setTimeout(() => update({ verified: true }), 2100);
+      };
+
+      if (step === 2) {
+        return React.createElement('div', {
+          className: 'flex-1 flex flex-col items-center justify-center px-6 py-10 text-center gap-5'
+        },
+          React.createElement('div', {
+            className: 'font-mono text-xs uppercase tracking-widest',
+            style: { color: ORANGE }
+          }, 'Proof of Work · Verifizierung'),
+          React.createElement('h1', { className: 'text-2xl font-bold leading-tight' },
+            'Zahle ',
+            React.createElement('span', { style: { color: ORANGE } }, '21 Sats'),
+            ', um dein Profil im Netzwerk zu verifizieren'
+          ),
+          React.createElement('p', { className: 'text-sm', style: { color: MUTED } },
+            'Kein KYC. Keine E-Mail. Nur ein winziger Proof of Work, der Bots und Shitcoiner draußen hält.'
+          ),
+          React.createElement(FakeQR),
+          React.createElement('div', { className: 'font-mono text-xs', style: { color: MUTED } },
+            'lnbc210n1p…satoshimatch…pleb21'
+          ),
+          React.createElement('button', {
+            onClick: simulatePayment,
+            disabled: paying,
+            className: 'w-full py-4 rounded-xl font-bold text-base transition-transform active:scale-95',
+            style: { background: ORANGE, color: '#0a0a0a', opacity: paying ? 0.7 : 1 }
+          },
+            paying ? '⚡ Zahlung wird bestätigt …' : '⚡ Zahlung simulieren / Profil aktivieren'
+          ),
+          paying && React.createElement('p', {
+            className: 'font-mono text-xs animate-pulse',
+            style: { color: ORANGE }
+          }, 'Invoice settled · 21 sats · 0 conf needed')
+        );
+      }
+
+      return React.createElement('div', { className: 'flex-1 overflow-y-auto px-6 py-8' },
+        React.createElement('div', { className: 'flex items-center gap-2 mb-1' },
+          React.createElement('div', {
+            className: 'w-9 h-9 rounded-lg flex items-center justify-center',
+            style: { background: ORANGE }
+          },
+            React.createElement(Bitcoin, { size: 22, color: '#0a0a0a', strokeWidth: 2.5 })
+          ),
+          React.createElement('h1', { className: 'text-2xl font-bold' }, 'SatoshiMatch')
+        ),
+        React.createElement('p', { className: 'text-sm mb-7', style: { color: MUTED } },
+          'Dating für Bitcoin-Only Maximalisten. 21 Millionen Coins, eine Person für dich.'
+        ),
+        React.createElement('label', {
+          className: 'block text-xs font-mono uppercase tracking-wider mb-1',
+          style: { color: MUTED }
+        }, 'Pseudonym'),
+        React.createElement('input', {
+          value: name,
+          onChange: (e) => setName(e.target.value),
+          placeholder: 'z. B. SatStackerin21',
+          className: 'w-full mb-4 px-4 py-3 rounded-xl text-sm outline-none border focus:border-orange-500',
+          style: { background: CARD, borderColor: BORDER, color: TEXT }
+        }),
+        React.createElement('label', {
+          className: 'block text-xs font-mono uppercase tracking-wider mb-1',
+          style: { color: MUTED }
+        }, 'Alter'),
+        React.createElement('input', {
+          value: age,
+          onChange: (e) => setAge(e.target.value.replace(/\D/g, "")),
+          placeholder: '21',
+          inputMode: 'numeric',
+          className: 'w-full mb-4 px-4 py-3 rounded-xl text-sm outline-none border focus:border-orange-500',
+          style: { background: CARD, borderColor: BORDER, color: TEXT }
+        }),
+        React.createElement('label', {
+          className: 'block text-xs font-mono uppercase tracking-wider mb-1',
+          style: { color: MUTED }
+        }, 'Bio'),
+        React.createElement('textarea', {
+          value: bio,
+          onChange: (e) => setBio(e.target.value),
+          rows: 3,
+          placeholder: 'Dein Leben auf dem Bitcoin Standard in 1–2 Sätzen …',
+          className: 'w-full mb-4 px-4 py-3 rounded-xl text-sm outline-none border focus:border-orange-500 resize-none',
+          style: { background: CARD, borderColor: BORDER, color: TEXT }
+        }),
+        React.createElement('label', {
+          className: 'block text-xs font-mono uppercase tracking-wider mb-2',
+          style: { color: MUTED }
+        }, 'Interessen'),
+        React.createElement('div', { className: 'flex flex-wrap gap-2 mb-8' },
+          ALL_TAGS.map((t) => {
+            const on = tags.includes(t);
+            return React.createElement('button', {
+              key: t,
+              onClick: () => toggleTag(t),
+              className: 'px-3 py-2 rounded-full text-xs font-medium border transition-colors',
+              style: {
+                background: on ? ORANGE : CARD,
+                color: on ? '#0a0a0a' : TEXT,
+                borderColor: on ? ORANGE : BORDER,
+              }
+            }, t);
+          })
+        ),
+        React.createElement('button', {
+          onClick: submitProfile,
+          disabled: !canContinue,
+          className: 'w-full py-4 rounded-xl font-bold transition-transform active:scale-95',
+          style: {
+            background: canContinue ? ORANGE : CARD2,
+            color: canContinue ? '#0a0a0a' : MUTED
+          }
+        }, 'Weiter zur Verifizierung →'),
+        Number(age) > 0 && Number(age) < 18 && React.createElement('p', {
+          className: 'text-xs mt-2 text-center',
+          style: { color: '#e05252' }
+        }, 'Mindestalter: 18 Jahre.')
+      );
+    }
+
+    // ───────────────────────── Feed / Swiping ─────────────────────────
+    function Feed({ queue, onSwipe }) {
+      const [drag, setDrag] = useState({ x: 0, active: false });
+      const [leaving, setLeaving] = useState(null);
+      const startX = useRef(0);
+      const top = queue[0];
+
+      const finish = (dir) => {
+        setLeaving(dir);
+        setTimeout(() => {
+          onSwipe(top, dir);
+          setLeaving(null);
+          setDrag({ x: 0, active: false });
+        }, 280);
+      };
+
+      const onDown = (e) => {
+        if (leaving) return;
+        startX.current = e.clientX;
+        setDrag({ x: 0, active: true });
+        e.currentTarget.setPointerCapture(e.pointerId);
+      };
+      const onMove = (e) => {
+        if (!drag.active || leaving) return;
+        setDrag({ x: e.clientX - startX.current, active: true });
+      };
+      const onUp = () => {
+        if (!drag.active || leaving) return;
+        if (drag.x > 90) finish("like");
+        else if (drag.x < -90) finish("pass");
+        else setDrag({ x: 0, active: false });
+      };
+
+      if (!top) {
+        return React.createElement('div', {
+          className: 'flex flex-col items-center justify-center text-center px-8 py-24 gap-4'
+        },
+          React.createElement(Blocks, { size: 48, style: { color: MUTED } }),
+          React.createElement('h2', { className: 'text-lg font-bold' }, 'Mempool leer.'),
+          React.createElement('p', { className: 'text-sm', style: { color: MUTED } },
+            'Alle Plebs in deiner Umgebung gesichtet. Neue Blöcke (und Profile) kommen ca. alle 10 Minuten. ⛏️'
+          )
+        );
+      }
+
+      const x = leaving === "like" ? 500 : leaving === "pass" ? -500 : drag.x;
+      const rot = x / 18;
+      const likeOpacity = Math.min(Math.max(x / 90, 0), 1);
+      const passOpacity = Math.min(Math.max(-x / 90, 0), 1);
+
+      return React.createElement('div', { className: 'px-4 pt-4 select-none' },
+        React.createElement('div', { className: 'relative', style: { height: 540 } },
+          queue[1] && React.createElement('div', {
+            className: 'absolute inset-0 rounded-2xl overflow-hidden border scale-95 translate-y-3',
+            style: { borderColor: BORDER, background: CARD }
+          },
+            React.createElement('img', {
+              src: queue[1].img,
+              alt: '',
+              className: 'w-full h-full object-cover opacity-40',
+              draggable: false
+            })
+          ),
+          React.createElement('div', {
+            className: 'absolute inset-0 rounded-2xl overflow-hidden border touch-none cursor-grab active:cursor-grabbing',
+            style: {
+              borderColor: BORDER,
+              background: CARD,
+              transform: `translateX(${x}px) rotate(${rot}deg)`,
+              transition: drag.active ? 'none' : 'transform 0.28s ease',
+            },
+            onPointerDown: onDown,
+            onPointerMove: onMove,
+            onPointerUp: onUp,
+            onPointerCancel: onUp
+          },
+            React.createElement('img', {
+              src: top.img,
+              alt: top.name,
+              className: 'w-full h-full object-cover',
+              draggable: false
+            }),
+            React.createElement('div', {
+              className: 'absolute inset-x-0 bottom-0 p-5 pt-24',
+              style: { background: 'linear-gradient(to top, rgba(0,0,0,0.95), rgba(0,0,0,0.6) 55%, transparent)' }
+            },
+              React.createElement('div', { className: 'flex items-baseline gap-2' },
+                React.createElement('h2', { className: 'text-2xl font-bold' }, top.name),
+                React.createElement('span', { className: 'text-lg', style: { color: MUTED } }, top.age),
+                React.createElement(Zap, { size: 16, style: { color: ORANGE }, fill: ORANGE })
+              ),
+              React.createElement('p', {
+                className: 'text-sm mt-1 leading-snug',
+                style: { color: '#d6d4d0' }
+              }, top.bio),
+              React.createElement('div', { className: 'flex flex-wrap gap-1 mt-3' },
+                top.tags.map((t) =>
+                  React.createElement('span', {
+                    key: t,
+                    className: 'font-mono px-2 py-1 rounded-full border text-orange-400',
+                    style: { borderColor: 'rgba(247,147,26,0.4)', background: 'rgba(247,147,26,0.08)', fontSize: 10 }
+                  }, t)
+                )
+              )
+            ),
+            React.createElement('div', {
+              className: 'absolute top-6 left-6 px-3 py-1 rounded-lg border-2 font-mono font-bold text-sm rotate-12',
+              style: { borderColor: ORANGE, color: ORANGE, opacity: likeOpacity, background: 'rgba(0,0,0,0.5)' }
+            }, 'BULLISH ₿'),
+            React.createElement('div', {
+              className: 'absolute top-6 right-6 px-3 py-1 rounded-lg border-2 font-mono font-bold text-sm -rotate-12',
+              style: { borderColor: MUTED, color: MUTED, opacity: passOpacity, background: 'rgba(0,0,0,0.5)' }
+            }, 'HFSP ✕')
+          )
+        ),
+        React.createElement('div', { className: 'flex justify-center gap-6 mt-5 mb-4' },
+          React.createElement('button', {
+            onClick: () => finish("pass"),
+            'aria-label': 'Bearish / HFSP',
+            className: 'w-16 h-16 rounded-full border-2 flex items-center justify-center transition-transform active:scale-90',
+            style: { borderColor: BORDER, background: CARD, color: MUTED }
+          },
+            React.createElement(X, { size: 28, strokeWidth: 2.5 })
+          ),
+          React.createElement('button', {
+            onClick: () => finish("like"),
+            'aria-label': 'Bullish',
+            className: 'w-16 h-16 rounded-full flex items-center justify-center transition-transform active:scale-90',
+            style: { background: ORANGE, color: '#0a0a0a', boxShadow: '0 0 24px rgba(247,147,26,0.35)' }
+          },
+            React.createElement(Bitcoin, { size: 30, strokeWidth: 2.5 })
+          )
+        )
+      );
+    }
+
+    // ───────────────────────── Match Overlay ─────────────────────────
+    function MatchOverlay({ profile, onChat, onClose }) {
+      return React.createElement('div', {
+        className: 'absolute inset-0 z-50 flex flex-col items-center justify-center px-8 text-center',
+        style: { background: 'rgba(5,5,7,0.96)' }
+      },
+        React.createElement('div', {
+          className: 'font-mono text-xs uppercase tracking-widest mb-3 animate-pulse',
+          style: { color: ORANGE }
+        }, '⛏️ Mining successful'),
+        React.createElement('h1', { className: 'text-3xl font-extrabold leading-tight mb-1' },
+          'CONSENSUS',
+          React.createElement('br'),
+          React.createElement('span', { style: { color: ORANGE } }, 'ACHIEVED!')
+        ),
+        React.createElement('p', { className: 'font-mono text-sm mb-6', style: { color: MUTED } },
+          'New Block Generated · Block #840000'
+        ),
+        React.createElement('div', { className: 'relative mb-6' },
+          React.createElement('img', {
+            src: profile.img,
+            alt: profile.name,
+            className: 'w-32 h-32 rounded-full object-cover border-4',
+            style: { borderColor: ORANGE, boxShadow: '0 0 40px rgba(247,147,26,0.45)' }
+          }),
+          React.createElement('div', {
+            className: 'absolute -bottom-2 -right-2 w-10 h-10 rounded-full flex items-center justify-center',
+            style: { background: ORANGE }
+          },
+            React.createElement(Check, { size: 20, color: '#0a0a0a', strokeWidth: 3 })
+          )
+        ),
+        React.createElement('p', { className: 'text-sm mb-8', style: { color: MUTED } },
+          'Du und ',
+          React.createElement('span', { className: 'font-bold', style: { color: TEXT } }, profile.name),
+          ' habt euch gegenseitig als bullish markiert.'
+        ),
+        React.createElement('button', {
+          onClick: onChat,
+          className: 'w-full py-4 rounded-xl font-bold mb-3 transition-transform active:scale-95',
+          style: { background: ORANGE, color: '#0a0a0a' }
+        }, 'Direkt in den Chat ⚡'),
+        React.createElement('button', {
+          onClick: onClose,
+          className: 'text-sm font-medium',
+          style: { color: MUTED }
+        }, 'Weiter swipen')
+      );
+    }
+
+    // ───────────────────────── Chat-Liste ─────────────────────────
+    function ChatList({ matches, openChat }) {
+      if (matches.length === 0) {
+        return React.createElement('div', {
+          className: 'flex flex-col items-center justify-center text-center px-8 py-24 gap-4'
+        },
+          React.createElement(MessageCircle, { size: 48, style: { color: MUTED } }),
+          React.createElement('h2', { className: 'text-lg font-bold' }, 'Noch keine Matches.'),
+          React.createElement('p', { className: 'text-sm', style: { color: MUTED } },
+            'Stack weiter Swipes — der nächste Konsens kommt bestimmt.'
+          )
+        );
+      }
+      return React.createElement('div', { className: 'px-4 pt-4' },
+        React.createElement('h2', {
+          className: 'text-xs font-mono uppercase tracking-widest mb-3',
+          style: { color: MUTED }
+        }, 'Deine Matches · ' + matches.length),
+        React.createElement('div', { className: 'flex flex-col gap-2' },
+          matches.map((m) => {
+            const p = SEED_PROFILES.find((x) => x.id === m.profileId);
+            const last = m.messages[m.messages.length - 1];
+            return React.createElement('button', {
+              key: m.profileId,
+              onClick: () => openChat(m.profileId),
+              className: 'flex items-center gap-3 p-3 rounded-xl border text-left transition-colors hover:border-orange-500',
+              style: { background: CARD, borderColor: BORDER }
+            },
+              React.createElement('img', {
+                src: p.img,
+                alt: p.name,
+                className: 'w-12 h-12 rounded-full object-cover'
+              }),
+              React.createElement('div', { className: 'flex-1 min-w-0' },
+                React.createElement('div', { className: 'font-bold text-sm' }, p.name + ', ' + p.age),
+                React.createElement('div', {
+                  className: 'text-xs truncate',
+                  style: { color: MUTED }
+                },
+                  last ? (last.from === 'me' ? 'Du: ' : '') + last.text : 'Konsens erreicht — sag Hallo! ⚡'
+                )
+              ),
+              React.createElement(Zap, { size: 16, style: { color: ORANGE } })
+            );
+          })
+        )
+      );
+    }
+
+    // ───────────────────────── Chat-Fenster ─────────────────────────
+    function ChatWindow({ profile, match, onSend, onBack }) {
+      const [text, setText] = useState("");
+      const bottomRef = useRef(null);
+
+      useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, [match.messages.length]);
+
+      const submit = () => { onSend(text); setText(""); };
+
+      return React.createElement('div', {
+        className: 'flex flex-col',
+        style: { height: 'calc(100vh - 137px)' }
+      },
+        React.createElement('div', {
+          className: 'flex items-center gap-3 px-4 py-3 border-b',
+          style: { borderColor: BORDER }
+        },
+          React.createElement('button', {
+            onClick: onBack,
+            'aria-label': 'Zurück',
+            style: { color: MUTED }
+          },
+            React.createElement(ChevronLeft, { size: 24 })
+          ),
+          React.createElement('img', {
+            src: profile.img,
+            alt: profile.name,
+            className: 'w-9 h-9 rounded-full object-cover'
+          }),
+          React.createElement('div', null,
+            React.createElement('div', { className: 'font-bold text-sm' }, profile.name),
+            React.createElement('div', {
+              className: 'font-mono',
+              style: { color: ORANGE, fontSize: 10 }
+            }, '⚡ Channel open')
+          )
+        ),
+        React.createElement('div', {
+          className: 'flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-2'
+        },
+          match.messages.length === 0 && React.createElement('div', {
+            className: 'text-center text-xs font-mono py-8',
+            style: { color: MUTED }
+          },
+            'Block #840000 · Konsens erreicht.',
+            React.createElement('br'),
+            'Eröffne den Payment Channel mit einer Nachricht.'
+          ),
+          match.messages.map((msg, i) =>
+            React.createElement('div', {
+              key: i,
+              className: 'max-w-xs px-4 py-2 rounded-2xl text-sm ' + (msg.from === 'me' ? 'self-end rounded-br-sm' : 'self-start rounded-bl-sm'),
+              style: msg.from === 'me'
+                ? { background: ORANGE, color: '#0a0a0a' }
+                : { background: CARD2, color: TEXT }
+            }, msg.text)
+          ),
+          React.createElement('div', { ref: bottomRef })
+        ),
+        React.createElement('div', {
+          className: 'flex gap-2 px-4 py-3 border-t',
+          style: { borderColor: BORDER }
+        },
+          React.createElement('input', {
+            value: text,
+            onChange: (e) => setText(e.target.value),
+            onKeyDown: (e) => e.key === 'Enter' && submit(),
+            placeholder: 'Nachricht schreiben …',
+            className: 'flex-1 px-4 py-3 rounded-xl text-sm outline-none border focus:border-orange-500',
+            style: { background: CARD, borderColor: BORDER, color: TEXT }
+          }),
+          React.createElement('button', {
+            onClick: submit,
+            'aria-label': 'Senden',
+            className: 'w-12 h-12 rounded-xl flex items-center justify-center transition-transform active:scale-90',
+            style: { background: ORANGE, color: '#0a0a0a' }
+          },
+            React.createElement(Send, { size: 20 })
+          )
+        )
+      );
+    }
+
+    // ───────────────────────── Stats ─────────────────────────
+    function Stats({ matchCount, swipeCount }) {
+      const [price, setPrice] = useState(104210);
+      const [delta, setDelta] = useState(0);
+      useEffect(() => {
+        const id = setInterval(() => {
+          const d = (Math.random() - 0.48) * 120;
+          setDelta(d);
+          setPrice((p) => Math.max(21000, p + d));
+        }, 1000);
+        return () => clearInterval(id);
+      }, []);
+
+      const rows = [
+        { icon: React.createElement(Blocks, { size: 18 }), label: 'Aktuelle Blockzeit', value: '10 Min' },
+        { icon: React.createElement(Flame, { size: 18 }), label: 'Globale Hashrate', value: 'Hoch ⛏️' },
+        { icon: React.createElement(Radio, { size: 18 }), label: 'Deine Swipes (PoW)', value: String(swipeCount) },
+        { icon: React.createElement(Zap, { size: 18 }), label: 'Deine gestackten Matches', value: String(matchCount) },
+      ];
+
+      return React.createElement('div', { className: 'px-4 pt-4 flex flex-col gap-3' },
+        React.createElement('h2', {
+          className: 'text-xs font-mono uppercase tracking-widest',
+          style: { color: MUTED }
+        }, 'Pleb-Dashboard'),
+        React.createElement('div', {
+          className: 'rounded-2xl border p-5',
+          style: { background: CARD, borderColor: BORDER }
+        },
+          React.createElement('div', {
+            className: 'font-mono text-xs uppercase tracking-wider mb-1',
+            style: { color: MUTED }
+          }, 'BTC / USD · Live'),
+          React.createElement('div', { className: 'flex items-baseline gap-3' },
+            React.createElement('span', {
+              className: 'text-3xl font-extrabold font-mono',
+              style: { color: ORANGE }
+            }, '$' + fmt(price)),
+            React.createElement('span', {
+              className: 'font-mono text-sm',
+              style: { color: delta >= 0 ? '#4ade80' : '#f87171' }
+            }, (delta >= 0 ? '▲' : '▼') + ' ' + Math.abs(delta).toFixed(0))
+          ),
+          React.createElement('div', {
+            className: 'font-mono mt-2',
+            style: { color: MUTED, fontSize: 10 }
+          }, '1 BTC = 1 BTC · 21.000.000 max supply')
+        ),
+        React.createElement('div', {
+          className: 'rounded-2xl border divide-y',
+          style: { background: CARD, borderColor: BORDER }
+        },
+          rows.map((r) =>
+            React.createElement('div', {
+              key: r.label,
+              className: 'flex items-center gap-3 px-5 py-4',
+              style: { borderColor: BORDER }
+            },
+              React.createElement('span', { style: { color: ORANGE } }, r.icon),
+              React.createElement('span', {
+                className: 'flex-1 text-sm',
+                style: { color: MUTED }
+              }, r.label),
+              React.createElement('span', { className: 'font-mono font-bold text-sm' }, r.value)
+            )
+          )
+        ),
+        React.createElement('p', {
+          className: 'text-center font-mono px-6 pt-2',
+          style: { color: MUTED, fontSize: 10 }
+        }, 'Tick tock, next block. Preisticker simuliert — kein Finanz- oder Dating-Rat. 😄')
+      );
+    }
+
+    // ───────────────────────── Eigenes Profil ─────────────────────────
+    function MyProfile({ user, onReset }) {
+      return React.createElement('div', { className: 'px-4 pt-4 flex flex-col gap-3' },
+        React.createElement('h2', {
+          className: 'text-xs font-mono uppercase tracking-widest',
+          style: { color: MUTED }
+        }, 'My Node'),
+        React.createElement('div', {
+          className: 'rounded-2xl border p-5',
+          style: { background: CARD, borderColor: BORDER }
+        },
+          React.createElement('div', { className: 'flex items-center gap-4 mb-4' },
+            React.createElement('div', {
+              className: 'w-16 h-16 rounded-full flex items-center justify-center text-2xl font-extrabold',
+              style: { background: CARD2, color: ORANGE, border: '2px solid ' + ORANGE }
+            }, user.name.slice(0, 1).toUpperCase()),
+            React.createElement('div', null,
+              React.createElement('div', { className: 'text-xl font-bold' }, user.name + ', ' + user.age),
+              React.createElement('div', {
+                className: 'flex items-center gap-1 font-mono text-xs mt-1',
+                style: { color: '#4ade80' }
+              },
+                React.createElement(Check, { size: 12, strokeWidth: 3 }),
+                ' Verifiziert via Lightning (21 Sats Paid)'
+              )
+            )
+          ),
+          React.createElement('p', {
+            className: 'text-sm leading-snug mb-4',
+            style: { color: '#d6d4d0' }
+          }, user.bio),
+          React.createElement('div', { className: 'flex flex-wrap gap-1' },
+            user.tags.map((t) =>
+              React.createElement('span', {
+                key: t,
+                className: 'font-mono px-2 py-1 rounded-full border text-orange-400',
+                style: { borderColor: 'rgba(247,147,26,0.4)', background: 'rgba(247,147,26,0.08)', fontSize: 10 }
+              }, t)
+            )
+          )
+        ),
+        React.createElement('div', {
+          className: 'rounded-2xl border p-5 font-mono text-xs flex flex-col gap-2',
+          style: { background: CARD, borderColor: BORDER, color: MUTED }
+        },
+          React.createElement('div', { className: 'flex justify-between' },
+            React.createElement('span', null, 'Node-Status'),
+            React.createElement('span', { style: { color: '#4ade80' } }, '● Online')
+          ),
+          React.createElement('div', { className: 'flex justify-between' },
+            React.createElement('span', null, 'Channel-Kapazität'),
+            React.createElement('span', { style: { color: TEXT } }, '21.000 Sats')
+          ),
+          React.createElement('div', { className: 'flex justify-between' },
+            React.createElement('span', null, 'Uptime'),
+            React.createElement('span', { style: { color: TEXT } }, '99,9 %')
+          )
+        ),
+        React.createElement('button', {
+          onClick: onReset,
+          className: 'mt-2 py-3 rounded-xl border text-sm font-medium transition-colors hover:border-red-500',
+          style: { background: CARD, borderColor: BORDER, color: MUTED }
+        }, 'Node zurücksetzen (alles löschen)')
+      );
+    }
+
+    // ───────────────────────── Bottom Nav ─────────────────────────
+    function BottomNav({ screen, setScreen, matchCount }) {
+      const items = [
+        { id: 'feed', icon: Flame, label: 'Feed' },
+        { id: 'chats', icon: MessageCircle, label: 'Chats', badge: matchCount },
+        { id: 'stats', icon: BarChart3, label: 'Stats' },
+        { id: 'profile', icon: User, label: 'My Node' },
+      ];
+      return React.createElement('nav', {
+        className: 'absolute bottom-0 inset-x-0 border-t flex',
+        style: { background: 'rgba(9,9,11,0.97)', borderColor: BORDER, backdropFilter: 'blur(8px)' }
+      },
+        items.map(({ id, icon: Icon, label, badge }) => {
+          const active = screen === id;
+          return React.createElement('button', {
+            key: id,
+            onClick: () => setScreen(id),
+            className: 'flex-1 flex flex-col items-center gap-1 py-3 relative',
+            style: { color: active ? ORANGE : MUTED }
+          },
+            React.createElement(Icon, { size: 22, strokeWidth: active ? 2.5 : 2 }),
+            React.createElement('span', {
+              className: 'font-mono uppercase tracking-wider',
+              style: { fontSize: 9 }
+            }, label),
+            badge > 0 && id === 'chats' && React.createElement('span', {
+              className: 'absolute top-2 right-6 w-4 h-4 rounded-full flex items-center justify-center font-bold',
+              style: { background: ORANGE, color: '#0a0a0a', fontSize: 9 }
+            }, badge)
+          );
+        })
+      );
+    }
+
+    // ─────────── RENDER ──────────
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(React.createElement(SatoshiMatch));
+  </script>
+</body>
+</html>
